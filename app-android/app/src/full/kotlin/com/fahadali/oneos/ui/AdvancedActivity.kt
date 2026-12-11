@@ -102,7 +102,7 @@ class AdvancedFragment : CardsFragment() {
         CardRows.toggle(sessions, getString(R.string.sticky_mode_title), getString(R.string.sticky_mode_summary), StickyJob.state.enabled) { on ->
             StickyJob.set(ctx, on)
         }
-        StickyJob.state.message?.let { Cards.row(sessions, getString(R.string.sticky_mode_title), it) }
+        StickyJob.state.message?.let { Cards.row(sessions, OuiIcons.drawable.ic_oui_info_outline, getString(R.string.sticky_mode_title), it) }
         CardRows.toggle(sessions, getString(R.string.usage_count_title), getString(R.string.usage_count_summary), SessionPrefs.usageCount(ctx)) { on ->
             SessionPrefs.setUsageCount(ctx, on)
         }
