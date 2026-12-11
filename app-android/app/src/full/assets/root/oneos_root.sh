@@ -1524,6 +1524,7 @@ do_begin() {
     [ "$4" = "$pset" ] || refuse "$4 is not the file set of $3 on $2 ($pset)"
     B_PROFILE=$2 B_IMAGE=$3 B_SET=$4 B_CODE=$5
     idle_or_refuse
+    sticky_module_remove || refuse "could not safely remove the Sticky boot module before setup"
     ours=0
     read_marker && ours=1
     E=$(date +%s)
@@ -2003,6 +2004,175 @@ do_recover() {
     esac
 }
 
+
+# --- Sticky Mode --------------------------------------------------------------
+# The host boot module only repeats a launch after the last boot's guest reached
+# Home. If that marker is absent on the next boot, service.sh disables itself
+# and leaves One UI as the next boot target.
+sticky_module_remove() {
+    MOD="$ADB/modules/aethersw_sticky"
+    if [ -e "$MOD" ] || [ -L "$MOD" ]; then
+        [ -d "$MOD" ] && [ ! -L "$MOD" ] || return 1
+        [ -f "$MOD/.aethersw_sticky" ] && [ ! -L "$MOD/.aethersw_sticky" ] && mine "$MOD/.aethersw_sticky" || return 0
+        for f in "$MOD"/* "$MOD"/.[!.]*; do
+            [ -e "$f" ] || [ -L "$f" ] || continue
+            name=$(basename "$f")
+            case "$name" in
+                module.prop|service.sh|.aethersw_sticky|disable)
+                    [ ! -L "$f" ] && mine "$f" || return 1 ;;
+                *) : > "$MOD/disable"; return 0 ;;
+            esac
+        done
+        rm -f "$MOD/module.prop" "$MOD/service.sh" "$MOD/.aethersw_sticky" "$MOD/disable" || return 1
+        rmdir "$MOD" 2>/dev/null || return 1
+    fi
+    if [ -d "$STAGE/sticky" ] && [ ! -L "$STAGE/sticky" ]; then
+        rm -f "$STAGE/sticky/enabled" "$STAGE/sticky/attempted_boot_id" "$STAGE/sticky/home_boot_id"
+    fi
+    return 0
+}
+
+do_sticky() {
+    [ $# = 1 ] || usage "sticky <on|off|status>"
+    case "$1" in on|off|status) ;; *) usage "sticky <on|off|status>" ;; esac
+    MOD="$ADB/modules/aethersw_sticky"
+    STICKY_DIR="$STAGE/sticky"
+    case "$1" in
+        status)
+            active=0
+            if [ -f "$STICKY_DIR/enabled" ] && [ ! -L "$STICKY_DIR/enabled" ] &&
+               [ -f "$MOD/.aethersw_sticky" ] && [ ! -L "$MOD/.aethersw_sticky" ] &&
+               [ ! -e "$MOD/disable" ]; then active=1; fi
+            [ "$active" = 1 ] && state=on || state=off
+            say "@@RESULT sticky $state"
+            say "@@OK sticky $state"
+            return 0 ;;
+        off)
+            [ ! -L "$STICKY_DIR" ] || refuse "Sticky Mode state is a link"
+            if [ -d "$STICKY_DIR" ]; then
+                rm -f "$STICKY_DIR/enabled" "$STICKY_DIR/attempted_boot_id" "$STICKY_DIR/home_boot_id"
+            fi
+            if [ -d "$MOD" ] && [ ! -L "$MOD" ] && [ -f "$MOD/.aethersw_sticky" ] && mine "$MOD/.aethersw_sticky"; then
+                [ ! -e "$MOD/disable" ] || [ ! -L "$MOD/disable" ] || refuse "Sticky Mode disable flag is a link"
+                : > "$MOD/disable" && own "$MOD/disable" 0644 || die "could not disable the Sticky boot service"
+            fi
+            say "@@OK sticky off"
+            return 0 ;;
+        on)
+            read_marker || refuse "set up a system before enabling Sticky Mode"
+            idle_or_refuse sticky
+            [ -d "$ADB" ] && [ ! -L "$ADB" ] && mine "$ADB" || refuse "the root manager's /data/adb folder is missing or not root-owned"
+            [ ! -e "$ADB/modules" ] || [ -d "$ADB/modules" ] || refuse "the root manager's modules path is not a folder"
+            [ ! -L "$ADB/modules" ] || refuse "the root manager's modules path is a link"
+            if [ ! -d "$ADB/modules" ]; then
+                mkdir "$ADB/modules" && own "$ADB/modules" 0755 || die "could not create the root manager's modules folder"
+            fi
+            if [ -e "$MOD" ] || [ -L "$MOD" ]; then
+                [ -d "$MOD" ] && [ ! -L "$MOD" ] || refuse "the Sticky module path is not a folder"
+                [ -f "$MOD/.aethersw_sticky" ] && [ ! -L "$MOD/.aethersw_sticky" ] && mine "$MOD/.aethersw_sticky" ||
+                    refuse "the Sticky module ID is already used by another root module"
+                for f in "$MOD/module.prop" "$MOD/service.sh" "$MOD/disable"; do
+                    [ ! -e "$f" ] && [ ! -L "$f" ] || { [ -f "$f" ] && [ ! -L "$f" ] && mine "$f"; } ||
+                        refuse "the Sticky boot module contains an unexpected file"
+                done
+            else
+                mkdir "$MOD" && own "$MOD" 0755 || die "could not create the Sticky boot module"
+            fi
+            [ ! -L "$STICKY_DIR" ] || refuse "Sticky Mode state is a link"
+            if [ ! -e "$STICKY_DIR" ]; then
+                mkdir "$STICKY_DIR" && own "$STICKY_DIR" 0700 || die "could not create Sticky Mode state"
+            fi
+            [ -d "$STICKY_DIR" ] && mine "$STICKY_DIR" || refuse "Sticky Mode state is not root-owned"
+            cat > "$MOD/module.prop.new" <<'STICKY_PROP'
+id=aethersw_sticky
+name=AetherSW Sticky Mode
+version=1.0
+versionCode=1
+author=ShortRifter
+description=Re-launch the prepared guest after One UI boots. Disables itself if guest Home is not reached.
+STICKY_PROP
+            cat > "$MOD/service.sh.new" <<'STICKY_SERVICE'
+#!/system/bin/sh
+STAGE=/data/local/tmp/oneos
+STATE=$STAGE/sticky
+MOD=/data/adb/modules/aethersw_sticky
+[ -f "$STATE/enabled" ] && [ ! -L "$STATE/enabled" ] || exit 0
+[ -f "$MOD/.aethersw_sticky" ] && [ ! -L "$MOD/.aethersw_sticky" ] || exit 0
+[ ! -e "$MOD/disable" ] || exit 0
+BOOT_ID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+case "$BOOT_ID" in ????????-????-????-????-????????????) ;; *) exit 0 ;; esac
+PREVIOUS=$(cat "$STATE/attempted_boot_id" 2>/dev/null)
+if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$BOOT_ID" ]; then
+    HOME_BOOT=$(cat "$STATE/home_boot_id" 2>/dev/null)
+    if [ "$HOME_BOOT" != "$PREVIOUS" ]; then
+        rm -f "$STATE/enabled"
+        : > "$MOD/disable"
+        echo "$(date) Sticky Mode disarmed: guest Home was not confirmed on the previous boot; One UI will boot normally" >> "$STATE/boot.log"
+        exit 0
+    fi
+fi
+[ "$PREVIOUS" != "$BOOT_ID" ] || exit 0
+printf '%s\n' "$BOOT_ID" > "$STATE/attempted_boot_id"
+rm -f "$STATE/home_boot_id"
+n=0
+while [ "$(getprop sys.boot_completed 2>/dev/null)" != 1 ] && [ "$n" -lt 360 ]; do
+    sleep 2
+    n=$((n + 2))
+done
+if [ "$(getprop sys.boot_completed 2>/dev/null)" != 1 ]; then
+    echo "$(date) Sticky Mode: One UI did not finish booting; next boot will fall back to One UI" >> "$STATE/boot.log"
+    exit 0
+fi
+sleep 10
+exec /system/bin/sh "$STAGE/bin/oneos_root.sh" sticky-boot >> "$STATE/boot.log" 2>&1
+STICKY_SERVICE
+            own "$MOD/module.prop.new" 0644 && own "$MOD/service.sh.new" 0755 &&
+                mv -f "$MOD/module.prop.new" "$MOD/module.prop" &&
+                mv -f "$MOD/service.sh.new" "$MOD/service.sh" || die "could not write the Sticky boot module"
+            printf '%s\n' 'managed-by-aethersw' > "$MOD/.aethersw_sticky" && own "$MOD/.aethersw_sticky" 0644 ||
+                die "could not mark the Sticky boot module"
+            rm -f "$MOD/disable"
+            printf '%s\n' 'enabled' > "$STICKY_DIR/enabled.tmp" && own "$STICKY_DIR/enabled.tmp" 0600 &&
+                mv -f "$STICKY_DIR/enabled.tmp" "$STICKY_DIR/enabled" || die "could not enable Sticky Mode"
+            say "@@OK sticky on"
+            return 0 ;;
+    esac
+}
+
+do_sticky_boot() {
+    [ $# = 0 ] || usage "sticky-boot"
+    [ -f "$STAGE/sticky/enabled" ] && [ ! -L "$STAGE/sticky/enabled" ] || {
+        say "@@OK sticky boot disabled"
+        return 0
+    }
+    [ ! -e "$ADB/modules/aethersw_sticky/disable" ] || {
+        say "@@OK sticky boot module disabled"
+        return 0
+    }
+    read_marker || refuse "Sticky Mode has no prepared system"
+    if [ -f "$STAGE/persist_session.active" ]; then
+        previous=$(sed -n 's/^boot_id=//p' "$STAGE/persist_session.active" | head -n 1)
+        [ "$previous" != "$(boot_id)" ] || refuse "the previous Sticky guest session is still running"
+        do_recover
+        [ ! -f "$STAGE/persist_session.active" ] || refuse "the previous session could not be safely recovered"
+        read_marker || refuse "the prepared system marker is invalid"
+    fi
+    pinfo=$(profile_info "$M_PROFILE") || refuse "the Sticky system's phone profile is unknown"
+    set -- $pinfo
+    form=$4
+    check_env "$STAGE/session.env" "$form" "$M_PROFILE" "$M_IMAGE"
+    sticky_value() { sed -n "s/^$1=//p" "$STAGE/session.env" | head -n 1; }
+    gms=$(sticky_value ONEOS_GUEST_HIDE_GMS); heat=$(sticky_value ONEOS_HEAT_CAP)
+    secims=$(sticky_value ONEOS_GUEST_SEC_IMS); edmstub=$(sticky_value ONEOS_GUEST_EDM_STUB)
+    verbose=$(sticky_value ONEOS_VERBOSE_BOOT); fulllogs=$(sticky_value ONEOS_FULL_LOGS)
+    sharefiles=$(sticky_value ONEOS_SHARE_FILES)
+    [ -n "$gms" ] || gms=0; [ -n "$heat" ] || heat=1; [ -n "$secims" ] || secims=0
+    [ -n "$edmstub" ] || edmstub=0; [ -n "$verbose" ] || verbose=0; [ -n "$fulllogs" ] || fulllogs=1
+    [ -n "$sharefiles" ] || sharefiles=0
+    sid=$(printf '%08x%08x' "$(date +%s)" "$")
+    do_launch session "$M_CODE" "$sid" "$gms" "$heat" "$secims" "$edmstub" "$verbose" "$fulllogs" "$sharefiles" 1 0
+}
+
 # --- Old stages (0.3.5): what begin aside left behind, listed and deleted ----
 # oneos.old-<epoch>[-<pid>] is a stage begin aside (or a foreign stage) moved
 # out of the way, with its whole ColorOS install; oneos.trash-<epoch> is one a
@@ -2172,6 +2342,7 @@ do_remove() {
         m=$(mounted_anywhere "$LOGS" | head -n 3 | tr '\n' ' ')
         [ -z "$m" ] || refuse "something is mounted in ${LOGS#$T}: $m- restart the phone first"
     fi
+    sticky_module_remove || refuse "could not safely remove the Sticky boot module"
     kb=$(du -sk "$STAGE" 2>/dev/null | cut -f1)
     is_dec "$kb" || kb=0
     mkdir_mine "$STAGE/removed" || die "could not make the stage's removed folder"
@@ -2218,6 +2389,7 @@ one_system_checks() {
 do_remove_system() {
     [ $# -eq 0 ] || usage "remove-system"
     one_system_checks
+    sticky_module_remove || refuse "could not safely remove the Sticky boot module"
     self_sum=$(sha "$SELF")
     OLD="$STAGE.old-$(date +%s)"
     [ -e "$OLD" ] && OLD="$OLD-$$"
@@ -3230,13 +3402,13 @@ do_bring_clear() {
 [ -n "$T" ] || [ "$(id -u)" = 0 ] || refuse "not root"
 verb=$1
 case "$verb" in
-    begin|receive|keep-raw|keep-files|table|env|finish|launch|recover|restore|remove|remove-system|reset-data|selfupdate|guest-runtime|guest-module|guest-module-state|bring-collect|bring-clear|bring-forget|bring-catalog|debloat) migrate_legacy stage ;;
+    begin|receive|keep-raw|keep-files|table|env|finish|launch|recover|restore|remove|remove-system|reset-data|selfupdate|sticky|sticky-boot|guest-runtime|guest-module|guest-module-state|bring-collect|bring-clear|bring-forget|bring-catalog|debloat) migrate_legacy stage ;;
     old-list|purge) migrate_legacy copies ;;
 esac
 [ -d "$STAGE" ] && mine "$STAGE" || refuse "$STAGE is not root's folder"
 [ -d "$STAGE/bin" ] && mine "$STAGE/bin" || refuse "$STAGE/bin is not root's folder"
 case "$verb" in
-    begin|receive|keep-raw|keep-files|table|env|finish|launch|recover|restore|remove|remove-system|reset-data|tool-app|purge|selfupdate|guest-module|guest-module-state|bring-collect|bring-clear|bring-forget|bring-catalog|bring-add|debloat|guest-fp-clear) take_lock ;;
+    begin|receive|keep-raw|keep-files|table|env|finish|launch|recover|restore|remove|remove-system|reset-data|tool-app|purge|selfupdate|sticky|sticky-boot|guest-module|guest-module-state|bring-collect|bring-clear|bring-forget|bring-catalog|bring-add|debloat|guest-fp-clear) take_lock ;;
 esac
 [ $# -gt 0 ] && shift
 case "$verb" in
@@ -3268,5 +3440,7 @@ case "$verb" in
     bring-catalog) do_bring_catalog "$@" ;;
     bring-add) do_bring_add "$@" ;;
     debloat) do_debloat "$@" ;;
+    sticky) do_sticky "$@" ;;
+    sticky-boot) do_sticky_boot "$@" ;;
     *) usage "unknown verb '$verb'" ;;
 esac
