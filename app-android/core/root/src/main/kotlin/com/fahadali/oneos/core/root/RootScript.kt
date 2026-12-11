@@ -107,6 +107,9 @@ object RootScript {
         /** Start fresh (0.5.09): deletes only the apps, accounts and settings of the system set up now. */
         RESET_DATA("reset-data", Stdin.NONE),
 
+        /** Sticky boot: a root-managed boot service repeats a guest launch only after Home was confirmed. */
+        STICKY("sticky", Stdin.SCRIPT),
+
         /**
          * Fingerprints added in guest systems (0.5.57): deletes the guests' own fingerprint user (uid 90) from the
          * fingerprint driver and gatekeeper, also after the system they were added in is gone. One UI's stay.
@@ -296,6 +299,10 @@ object RootScript {
                 arg(1, HEX64, "a SHA-256")
                 arg(2, DEC, "a versionCode")
             }
+            Verb.STICKY -> {
+                need(1)
+                args.getOrNull(0)?.let { if (it !in setOf("on", "off", "status")) p += "sticky: mode '$it' is not on, off or status" }
+            }
             Verb.TOOL_APP -> when (args.getOrNull(0)) {
                 "list" -> need(1)
                 "off", "on" -> {
@@ -386,7 +393,7 @@ case "$1" in
             exit 2
         fi
         ;;
-    old-list|purge|restore|guest-runtime)
+    old-list|purge|restore|guest-runtime|sticky)
         if [ ! -f "$S/.oneos_stage" ] || [ ! -d "$S/bin" ] || ! mine "$S" || ! mine "$S/bin"; then
             echo "@@REFUSED OneOS has no prepared stage on this phone: prepare one first"
             exit 2
