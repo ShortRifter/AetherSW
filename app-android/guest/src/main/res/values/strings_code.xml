@@ -26,6 +26,14 @@
     <string name="gm_webui_title">Module WebUI</string>
     <string name="gm_webui_back">Back to guest modules</string>
     <string name="gm_main_reading">Reading guest runtime…</string>
+    <string name="gm_main_navigation">Navigation</string>
+    <string name="gm_disable_return_keys">Disable Back to One UI key combo</string>
+    <string name="gm_return_keys_enabled">Enabled · hold Volume Up + Volume Down for 3 seconds to return</string>
+    <string name="gm_return_keys_disabled">Disabled · the hardware key combo will not return to One UI</string>
+    <string name="gm_return_keys_disable_message">Disable the Volume Up + Volume Down shortcut? You can still return to One UI using the Back to One UI button in Settings.</string>
+    <string name="gm_return_keys_enable_message">Enable the Volume Up + Volume Down shortcut again? Hold both volume keys for 3 seconds to return to One UI.</string>
+    <string name="gm_return_keys_disable_action">Disable</string>
+    <string name="gm_return_keys_enable_action">Enable</string>
     <string name="gm_main_root">Root</string>
     <string name="gm_main_root_status">Root status</string>
     <string name="gm_main_root_active">Active · OneOS guest runtime</string>
