@@ -31,8 +31,9 @@ Project decisions this revision applies (they override the studies):
   included, is published on GitHub; images and package sets stay off it.)
 - Samsung flagships only (Fold, Flip, S Ultra; Snapdragon first). This build
   says "tested only with ColorOS on Z Fold (F8U)".
-- Application id and root package **`com.fahadali.oneos`** (decided
-  2026-10-22).
+- Android application ID **`dev.shortrifter.aethersw`**. The Kotlin source
+  namespace remains **`com.fahadali.oneos`** so the fork can preserve its
+  existing source package tree without a risky source-wide migration.
 - A first-launch **Before you start** screen: OneOS is experimental and
   switches the phone into another OS without flashing, so things can break;
   back up accounts and data first (Samsung Cloud, Google, Smart Switch);
