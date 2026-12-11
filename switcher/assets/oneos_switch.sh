@@ -245,7 +245,7 @@ if [ "$APP" = 1 ]; then
         export ONEOS_RETURN_BLACK=600 ONEOS_RETURN_MAX=600
         echo "oneos_switch: GTA9 splash workaround: ONEOS_RETURN_BLACK=600 ONEOS_RETURN_MAX=600"
     ;; esac
-    [ "${ONEOS_RETURN_KEYS:-1}" = 1 ] || refuse "ONEOS_RETURN_KEYS=$ONEOS_RETURN_KEYS"
+
     # 0.4.7: the app's session.env asks for the in-place return (run 48); any
     # check that fails there still reboots (return_to_oneui.sh failsafe).
     case "${ONEOS_RETURN_MODE:-reboot}" in reboot|inplace) ;; *) refuse "ONEOS_RETURN_MODE=$ONEOS_RETURN_MODE" ;; esac
@@ -459,7 +459,7 @@ echo "=== OneOS guest takeover starting ==="
 echo "Last reset before this session: $(cat /proc/reset_reason 2>/dev/null | tr -d '\000\n' | head -c 40); $(head -c 600 /proc/extra 2>/dev/null | tr -d '\000' | tr '\n' ' ' | head -c 300); boot reasons $(getprop persist.sys.boot.reason.history | head -n 3 | tr '\n' ' '); uptime $(cut -d' ' -f1 /proc/uptime 2>/dev/null) s"
 # One header per session in auto_return.log, which every session appends to:
 # the app's last-session screen reads the outcome of the newest session only.
-echo "=== OneOS session $(date '+%F %T') epoch $(date +%s) boot $(cat /proc/sys/kernel/random/boot_id 2>/dev/null) app $APP profile ${ONEOS_PROFILE:-none} return max ${ONEOS_RETURN_MAX:-600}s black ${ONEOS_RETURN_BLACK:-150}s keys ${ONEOS_RETURN_KEYS:-1} ===" >> "$STAGE/auto_return.log"
+echo "=== OneOS session $(date '+%F %T') epoch $(date +%s) boot $(cat /proc/sys/kernel/random/boot_id 2>/dev/null) app $APP profile ${ONEOS_PROFILE:-none} return max ${ONEOS_RETURN_MAX:-600}s black ${ONEOS_RETURN_BLACK:-150}s keys guest-setting ===" >> "$STAGE/auto_return.log"
 echo "preflight: switch start $(date +%T)"
 
 # Prove resetprop can WRITE and DELETE a persist prop, not only read one (the
@@ -7164,6 +7164,11 @@ if [ "$RETURN_MAX" -gt 0 ]; then
             # limits; a dead guest still has to come back to One UI (the watcher
             # used to exit here and nothing returned after a later crash).
             home=0; [ \"\$(grep -c 'Home activated' /data/local/tmp/ui_activator.log 2>/dev/null)\" -gt \"\${homebase:-0}\" ] && home=1
+            # Sticky Mode: only a confirmed Home screen counts as a successful boot.
+            if [ \$home = 1 ] && [ -f $STAGE/sticky/enabled ] && [ ! -L $STAGE/sticky/enabled ]; then
+                sticky_boot=\$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+                [ -n "\$sticky_boot" ] && echo "\$sticky_boot" > $STAGE/sticky/attempted_boot_id.tmp && mv -f $STAGE/sticky/attempted_boot_id.tmp $STAGE/sticky/attempted_boot_id && echo "\$sticky_boot" > $STAGE/sticky/home_boot_id.tmp && mv -f $STAGE/sticky/home_boot_id.tmp $STAGE/sticky/home_boot_id
+            fi
             # 0.4.60: the activator removes the boot animation itself once
             # WindowManager is up, and says Home activated only after its slow
             # steps (on MediaTek A phones 30 s and more on a first boot: A07
@@ -7544,7 +7549,7 @@ if [ "$RETURN_MAX" -gt 0 ]; then
     # ColorOS also takes this chord as its accessibility shortcut, aimed at
     # TalkBack, which it turned on in run 34; guest_prepare.sh empties the
     # shortcut in the staged settings (ONEOS_GUEST_A11Y_SHORTCUT=1 keeps it).
-    if [ "${ONEOS_RETURN_KEYS:-1}" = 1 ]; then
+    if [ "${ONEOS_RETURN_KEYS:-1}" = 1 ] && [ ! -f "$STAGE/data/system/oneos_settings/disable_return_keys" ]; then
         KS="$STAGE/return_keys"; rm -rf "$KS"; mkdir -p "$KS"
         KTOK="$$.$(date +%s)"; echo "$KTOK" > "$KS/session"
         # Stamp this boot: return_to_oneui.sh only kills a listed PID when the
@@ -7594,6 +7599,7 @@ if [ "$RETURN_MAX" -gt 0 ]; then
                 # A later switch (or none: the stage's file gone) ends this
                 # reader; getevent then ends on its next write.
                 [ "$(cat "$KS/session" 2>/dev/null)" = "$KTOK" ] || exit 0
+                [ ! -f "$STAGE/data/system/oneos_settings/disable_return_keys" ] || continue
                 case "$code" in KEY_VOLUMEUP) k=up ;; KEY_VOLUMEDOWN) k=down ;; *) continue ;; esac
                 # The press time goes with the state: a chord is both keys pressed within a second of each other. A key
                 # whose release was missed stayed DOWN for good, and a plain 3 s hold of the other key (raising the
