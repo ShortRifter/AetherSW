@@ -4,13 +4,7 @@ import dev.oneuiproject.oneui.utils.applyEdgeToEdge
 
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AlertDialog
-import android.app.StatusBarManager
-import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.ShortcutInfo
-import android.content.pm.ShortcutManager
-import android.graphics.drawable.Icon
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -24,7 +18,6 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var back: Button
     private lateinit var status: TextView
-    private lateinit var addTile: dev.oneuiproject.oneui.widget.CardItemView
     private var confirm: AlertDialog? = null
     private var confirmReason: String? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -35,8 +28,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         applyEdgeToEdge()
         setContentView(R.layout.activity_main)
-        ensureReturnShortcut()
-        for (id in listOf(R.id.add_tile, R.id.checklist)) {
+        for (id in listOf(R.id.checklist)) {
             findViewById<dev.oneuiproject.oneui.widget.CardItemView>(id).showTopDivider = false
         }
         for (id in listOf(R.id.tile_card, R.id.report_card)) {
@@ -82,7 +74,6 @@ class MainActivity : AppCompatActivity() {
         }
         back = findViewById(R.id.back)
         status = findViewById(R.id.status)
-        addTile = findViewById(R.id.add_tile)
         findViewById<dev.oneuiproject.oneui.widget.CardItemView>(R.id.checklist).getEndImageView()?.apply {
             setImageResource(dev.oneuiproject.oneui.R.drawable.ic_oui_arrow_right)
             visibility = View.VISIBLE
@@ -92,18 +83,10 @@ class MainActivity : AppCompatActivity() {
             summary = getString(R.string.checklist_card_summary)
             setOnClickListener { startActivity(Intent(this@MainActivity, ChecklistActivity::class.java)) }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            addTile.setOnClickListener { requestTile() }
-        } else {
-            // Only the tile row: the volume keys work on every Android (0.4.43).
-            addTile.visibility = View.GONE
-        }
         showState()
         if (savedInstanceState != null) {
             // Rotated or folded while the question was open: ask again.
             savedInstanceState.getString(STATE_CONFIRM)?.let { ask(it) }
-        } else {
-            fromTile(intent)
         }
     }
 
@@ -135,6 +118,21 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, GuestModulesActivity::class.java))
         }.isEnabled = state.root
         cards.row(root, getString(R.string.gm_restart), getString(R.string.gm_main_restart_hint)) { GuestRestart.confirm(this) }
+        val navigation = cards.section(list, getString(R.string.gm_main_navigation), getColor(R.color.preboot_card))
+        val keySummary = getString(if (state.returnKeysDisabled) R.string.gm_return_keys_disabled else R.string.gm_return_keys_enabled)
+        cards.row(navigation, getString(R.string.gm_disable_return_keys), keySummary) {
+            val disabling = !state.returnKeysDisabled
+            AlertDialog.Builder(this)
+                .setTitle(R.string.gm_disable_return_keys)
+                .setMessage(if (disabling) R.string.gm_return_keys_disable_message else R.string.gm_return_keys_enable_message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(if (disabling) R.string.gm_disable else R.string.gm_enable) { _, _ ->
+                    GuestRuntime.setReturnKeysDisabled(this, disabling) { next ->
+                        if (!isDestroyed) renderRuntime(next)
+                    }
+                }
+                .show()
+        }.isEnabled = state.root
         val xposed = cards.section(list, getString(R.string.gm_main_xposed), getColor(R.color.preboot_card))
         cards.row(xposed, getString(R.string.gm_main_framework_status), if (state.active) getString(R.string.gm_main_provider_active, state.providerName) else if (state.provider != "none") getString(R.string.gm_main_provider_not_active, state.providerName) else getString(R.string.gm_main_inactive))
         cards.row(xposed, getString(R.string.gm_main_open, if(state.provider == "none") getString(R.string.gm_main_framework_manager) else state.providerName), getString(R.string.gm_main_reopen_hint)) {
@@ -208,12 +206,6 @@ class MainActivity : AppCompatActivity() {
         }.isEnabled = status == FullLogs.Status.OFF
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        fromTile(intent)
-    }
-
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         confirmReason?.let { outState.putString(STATE_CONFIRM, it) }
@@ -227,29 +219,6 @@ class MainActivity : AppCompatActivity() {
         }
         confirm = null
         super.onDestroy()
-    }
-
-    private fun fromTile(i: Intent?) {
-        val reason = i?.getStringExtra(EXTRA_REASON) ?: return
-        if (reason == ReturnRequest.REASON_TILE || reason == REASON_SHORTCUT) ask(reason)
-    }
-
-    /** Existing staged system apps can retain an older manifest-shortcut cache. */
-    private fun ensureReturnShortcut() {
-        val shortcuts = getSystemService(ShortcutManager::class.java) ?: return
-        runCatching {
-            if (shortcuts.manifestShortcuts.any { it.id == "return_to_oneui" }) return
-            shortcuts.addDynamicShortcuts(listOf(
-                ShortcutInfo.Builder(this, "return_to_oneui")
-                    .setShortLabel(getString(R.string.return_shortcut))
-                    .setLongLabel(getString(R.string.return_shortcut))
-                    .setIcon(Icon.createWithResource(this, R.drawable.ic_tile))
-                    .setActivity(ComponentName(this, MainActivity::class.java))
-                    .setIntent(Intent(this, MainActivity::class.java)
-                        .setAction(Intent.ACTION_VIEW).putExtra(EXTRA_REASON, REASON_SHORTCUT))
-                    .build()
-            ))
-        }.onFailure { android.util.Log.w("OneOSGuest", "Could not refresh return shortcut", it) }
     }
 
     /** "Return to One UI now? Unsaved work in apps will be lost." Cancel from the tile closes the screen again. */
@@ -302,27 +271,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Android 13+: SystemUI asks the user to add the tile (onCreate hides the button before). */
-    private fun requestTile() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        getSystemService(StatusBarManager::class.java).requestAddTileService(
-            ComponentName(this, ReturnTileService::class.java),
-            getString(R.string.tile_label),
-            Icon.createWithResource(this, R.drawable.ic_tile),
-            mainExecutor,
-        ) { result ->
-            if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
-                result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED
-            ) {
-                addTile.title = getString(R.string.tile_added)
-                addTile.contentDescription = getString(R.string.tile_added_description)
-                addTile.isEnabled = false
-            }
-        }
-    }
-
     companion object {
-        private const val REASON_SHORTCUT = "shortcut"
         const val EXTRA_REASON = "com.fahadali.oneos.guest.REASON"
         private const val STATE_CONFIRM = "confirm"
 
