@@ -330,7 +330,7 @@ class StageScriptTest {
         // The delayed boot path performs the same final validation.
         val boot = fr.sh("exec sh \"\$ONEOS_TEST_ROOT/data/local/tmp/oneos/bin/oneos_root.sh\" sticky-boot")
         assertEquals("expected a clean no-op:\n$boot", 0, boot.exit)
-        assertTrue(boot.reply.results.contains("sticky boot disabled"))
+        assertEquals("sticky boot disabled", boot.reply.ok)
         assertFalse(victim.exists())
     }
 
