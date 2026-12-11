@@ -152,6 +152,15 @@ class BringAppsFragment : CardsFragment() {
                 CardRows.status(apps, Level.INFO, getString(R.string.bring_none), getString(R.string.bring_none_summary, system))
             else -> {
                 val rows = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                val allUserPackages = candidates.filterNot { it.system }.mapTo(mutableSetOf()) { it.pkg }
+                val allUserAppsSelected = allUserPackages.isNotEmpty() && st.selected.containsAll(allUserPackages)
+                CardRows.tick(
+                    rows,
+                    getString(R.string.bring_all_user_data_title),
+                    getString(R.string.bring_all_user_data_summary, allUserPackages.size),
+                    checked = allUserAppsSelected,
+                    enabled = !st.busy && allUserPackages.isNotEmpty(),
+                ) { on -> BringAppsJob.setVisible(ctx, allUserPackages, on) }
                 apps.addView(BringAppFilters(
                     ctx, getString(R.string.bring_search), getString(R.string.bring_filter),
                     resources.getStringArray(R.array.bring_filters).toList(), filter, search,
