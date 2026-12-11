@@ -1,9 +1,8 @@
-# OneOS app (Android)
+# AetherSW app (Android)
 
 > **Renamed after 0.3.6:** the stage is `/data/local/tmp/oneos` (was `/data/local/tmp/lineage_stage`), its set-aside copies `oneos.old-<epoch>` / `oneos.trash-<epoch>` (were `lineage_stage.old-*` / `.trash-*`), and the session scripts `oneos_switch.sh`, `guest_prepare.sh`, `guest_start.sh` (were `switch_to_lineage.sh`, `master_prepare.sh`, `master_inner.sh`). The app's root script and `scripts/deploy-phone.sh` rename an old stage and its copies when they are idle.
 
-The OneOS phone app, application id and package `com.fahadali.oneos`: Kotlin,
-One UI look (SESL + `io.github.oneuiproject:design`). Design and milestones: `docs/app/DESIGN.md`.
+The AetherSW phone app uses application ID `dev.shortrifter.aethersw`. Its Kotlin source namespace remains `com.fahadali.oneos` to preserve the existing package tree. The app uses SESL 9 and One UI design components. Design and milestones: `docs/app/DESIGN.md`.
 This is **Friend build 2, `0.3.7`** (versionCode 11). Friend build 2 (0.3.0)
 is the first build that switches: it checks the ColorOS image the user
 downloaded, prepares it in `/data/local/tmp/oneos` as root, runs every
@@ -21,8 +20,8 @@ From 0.3.4 one codebase builds **two apps** (Gradle flavor dimension
 
 | Flavor | App | Application id | Version | What it has |
 | --- | --- | --- | --- | --- |
-| `full` | **OneOS** | `com.fahadali.oneos` | `0.3.7` (11) | everything below: device report, Run tests, findings, OS image, Prepare, Switch, gap splash, Last session |
-| `probe` | **OneOS Probe** | `com.fahadali.oneos.probe` | `0.3.7-probe` (11) | only the device report, Before you start (its own text: it only reads), Run tests (the read-only probe), Findings (redacted bundle, preview, Share, Save) and About |
+| `full` | **AetherSW** | `dev.shortrifter.aethersw` | `0.3.7` (11) | everything below: device report, Run tests, findings, OS image, Prepare, Switch, gap splash, Last session |
+| `probe` | **AetherSW Probe** | `dev.shortrifter.aethersw.probe` | `0.3.7-probe` (11) | only the device report, Before you start (its own text: it only reads), Run tests (the read-only probe), Findings (redacted bundle, preview, Share, Save) and About |
 
 OneOS Probe is for anyone who only wants to run the read-only tests and share
 the findings (kept separate so people can use it on its own). It
