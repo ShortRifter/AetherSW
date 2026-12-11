@@ -36,7 +36,8 @@
     <string name="advanced_share_files_title">Share my files with other systems</string>
     <string name="advanced_share_files_summary">Shows One UI\'s DCIM, Pictures, Download, Documents, Movies and Music inside the other system. Apps there can change and delete these files, as in One UI. Off: each system keeps its own empty storage.</string>
     <string name="sticky_mode_title">Sticky Mode</string>
-    <string name="sticky_mode_summary">Automatically open the prepared guest after One UI boots. Sticky stays enabled only when the guest reaches Home; if a boot fails, it turns itself off so the next reboot stays on One UI. Requires root.</string>
+    <string name="sticky_mode_summary">Keep the prepared guest installed and start it after every One UI boot. Sticky Mode stays enabled through Reset data (which erases the guest\'s apps, accounts and settings) and clearing AetherSW\'s app storage. If the guest fails to reach Home, Sticky Mode turns itself off. A full One UI factory reset still erases the guest files. Requires root.</string>
+    <string name="sticky_mode_applying">Updating Sticky Mode…</string>
     <string name="advanced_card_help">Help</string>
     <string name="advanced_before_summary">What can break, backups and the screen lock</string>
     <string name="advanced_about_summary">Version, safety and credits</string>
