@@ -27,7 +27,7 @@ public final class OneOSBringCatalog {
     private static final Pattern SYSTEM_APK = Pattern.compile(
             "^/(?:data/app|(?:system(?:/system_ext|/product|/vendor|/odm)?|system_ext|product|vendor|odm)/(?:app|priv-app))/[A-Za-z0-9._~+=/-]+\\.apk$");
     private static final Set<String> NEVER = new HashSet<>(Arrays.asList(
-            "com.fahadali.oneos", "com.fahadali.oneos.guest", "com.fahadali.oneos.probe", "me.weishu.kernelsu",
+            "dev.shortrifter.aethersw", "com.fahadali.oneos", "com.fahadali.oneos.guest", "com.fahadali.oneos.probe", "me.weishu.kernelsu",
             "com.rifsxd.ksunext", "com.sukisu.ultra", "app.kitsusu.manager", "com.topjohnwu.magisk"));
     private static final int MAX_APPS = 1600, MAX_USER_APPS = 400, MAX_BYTES = 4 * 1024 * 1024, MAX_LABEL = 80;
 
