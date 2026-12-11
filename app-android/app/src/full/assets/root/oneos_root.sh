@@ -2013,14 +2013,30 @@ do_recover() {
 
 
 # --- Sticky Mode --------------------------------------------------------------
-# The host boot module only repeats a launch after the last boot's guest reached
-# Home. If that marker is absent on the next boot, service.sh disables itself
-# and leaves One UI as the next boot target.
+# The module and stage marker must both be present, root-owned and enabled.
+# Recheck this before a delayed boot launch: the user may turn Sticky off while
+# service.sh is waiting for One UI to finish booting.
+sticky_module_ready() {
+    [ -d "$MOD" ] && [ ! -L "$MOD" ] && mine "$MOD" &&
+        [ -f "$MOD/module.prop" ] && [ ! -L "$MOD/module.prop" ] && mine "$MOD/module.prop" &&
+        [ -f "$MOD/service.sh" ] && [ ! -L "$MOD/service.sh" ] && mine "$MOD/service.sh" && [ -x "$MOD/service.sh" ] &&
+        [ -f "$MOD/.aethersw_sticky" ] && [ ! -L "$MOD/.aethersw_sticky" ] && mine "$MOD/.aethersw_sticky" &&
+        [ ! -e "$MOD/disable" ] && [ ! -L "$MOD/disable" ]
+}
+sticky_state_enabled() {
+    [ -d "$STICKY_DIR" ] && [ ! -L "$STICKY_DIR" ] && mine "$STICKY_DIR" &&
+        [ -f "$STICKY_DIR/enabled" ] && [ ! -L "$STICKY_DIR/enabled" ] &&
+        mine "$STICKY_DIR/enabled" && sticky_module_ready
+}
 sticky_module_remove() {
     MOD="$ADB/modules/aethersw_sticky"
     if [ -e "$MOD" ] || [ -L "$MOD" ]; then
         [ -d "$MOD" ] && [ ! -L "$MOD" ] && mine "$MOD" || return 1
         [ -f "$MOD/.aethersw_sticky" ] && [ ! -L "$MOD/.aethersw_sticky" ] && mine "$MOD/.aethersw_sticky" || return 0
+        # Never redirect the disable write through a pre-existing symlink.
+        if [ -e "$MOD/disable" ] || [ -L "$MOD/disable" ]; then
+            [ -f "$MOD/disable" ] && [ ! -L "$MOD/disable" ] && mine "$MOD/disable" || return 1
+        fi
         for f in "$MOD"/* "$MOD"/.[!.]*; do
             [ -e "$f" ] || [ -L "$f" ] || continue
             name=$(basename "$f")
@@ -2047,21 +2063,26 @@ do_sticky() {
     case "$1" in
         status)
             active=0
-            if [ -f "$STICKY_DIR/enabled" ] && [ ! -L "$STICKY_DIR/enabled" ] &&
-               [ -d "$MOD" ] && [ ! -L "$MOD" ] && mine "$MOD" &&
-               [ -f "$MOD/.aethersw_sticky" ] && [ ! -L "$MOD/.aethersw_sticky" ] &&
-               [ ! -e "$MOD/disable" ]; then active=1; fi
+            sticky_state_enabled && active=1
             [ "$active" = 1 ] && state=on || state=off
             say "@@RESULT sticky $state"
             say "@@OK sticky $state"
             return 0 ;;
         off)
             [ ! -L "$STICKY_DIR" ] || refuse "Sticky Mode state is a link"
+            [ ! -e "$STICKY_DIR" ] || [ -d "$STICKY_DIR" ] || refuse "Sticky Mode state is not a folder"
+            # Validate before changing either side, so a refusal never leaves a
+            # half-disabled state. In particular, reject even a broken symlink.
+            if [ -d "$MOD" ] && [ ! -L "$MOD" ] && mine "$MOD" && [ -f "$MOD/.aethersw_sticky" ] && mine "$MOD/.aethersw_sticky"; then
+                [ ! -L "$MOD/disable" ] || refuse "Sticky Mode disable flag is a link"
+                if [ -e "$MOD/disable" ]; then
+                    [ -f "$MOD/disable" ] && mine "$MOD/disable" || refuse "Sticky Mode disable flag is not a safe file"
+                fi
+            fi
             if [ -d "$STICKY_DIR" ]; then
                 rm -f "$STICKY_DIR/enabled" "$STICKY_DIR/attempted_boot_id" "$STICKY_DIR/home_boot_id"
             fi
             if [ -d "$MOD" ] && [ ! -L "$MOD" ] && mine "$MOD" && [ -f "$MOD/.aethersw_sticky" ] && mine "$MOD/.aethersw_sticky"; then
-                [ ! -e "$MOD/disable" ] || [ ! -L "$MOD/disable" ] || refuse "Sticky Mode disable flag is a link"
                 : > "$MOD/disable" && own "$MOD/disable" 0644 || die "could not disable the Sticky boot service"
             fi
             say "@@OK sticky off"
@@ -2069,7 +2090,7 @@ do_sticky() {
         on)
             read_marker || refuse "set up a system before enabling Sticky Mode"
             was_active=0
-            if [ -f "$STICKY_DIR/enabled" ] && [ ! -L "$STICKY_DIR/enabled" ] && [ ! -e "$MOD/disable" ]; then was_active=1; fi
+            sticky_state_enabled && was_active=1
             idle_or_refuse sticky
             [ -d "$ADB" ] && [ ! -L "$ADB" ] && mine "$ADB" || refuse "the root manager's /data/adb folder is missing or not root-owned"
             [ ! -e "$ADB/modules" ] || [ -d "$ADB/modules" ] || refuse "the root manager's modules path is not a folder"
@@ -2107,6 +2128,10 @@ STICKY_PROP
 STAGE=/data/local/tmp/oneos
 STATE=$STAGE/sticky
 MOD=/data/adb/modules/aethersw_sticky
+PATH=/system/bin:/system/xbin:$PATH
+[ -d "$STAGE" ] && [ ! -L "$STAGE" ] || exit 0
+[ -d "$STATE" ] && [ ! -L "$STATE" ] || exit 0
+[ -d "$MOD" ] && [ ! -L "$MOD" ] || exit 0
 [ -f "$STATE/enabled" ] && [ ! -L "$STATE/enabled" ] || exit 0
 [ -f "$MOD/.aethersw_sticky" ] && [ ! -L "$MOD/.aethersw_sticky" ] || exit 0
 [ ! -e "$MOD/disable" ] && [ ! -L "$MOD/disable" ] || exit 0
@@ -2116,8 +2141,11 @@ PREVIOUS=$(cat "$STATE/attempted_boot_id" 2>/dev/null)
 if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$BOOT_ID" ]; then
     HOME_BOOT=$(cat "$STATE/home_boot_id" 2>/dev/null)
     if [ "$HOME_BOOT" != "$PREVIOUS" ]; then
+        # Never write through a disable symlink if module state changed mid-boot.
         rm -f "$STATE/enabled"
-        : > "$MOD/disable"
+        if [ -d "$MOD" ] && [ ! -L "$MOD" ] && [ ! -e "$MOD/disable" ] && [ ! -L "$MOD/disable" ]; then
+            : > "$MOD/disable"
+        fi
         echo "$(date) Sticky Mode disarmed: guest Home was not confirmed on the previous boot; One UI will boot normally" >> "$STATE/boot.log"
         exit 0
     fi
@@ -2135,6 +2163,13 @@ if [ "$(getprop sys.boot_completed 2>/dev/null)" != 1 ]; then
     exit 0
 fi
 sleep 10
+# Turning Sticky off or disabling its module during the boot wait must cancel
+# this pending launch instead of handing control to the guest.
+[ -d "$STATE" ] && [ ! -L "$STATE" ] || exit 0
+[ -f "$STATE/enabled" ] && [ ! -L "$STATE/enabled" ] || exit 0
+[ -d "$MOD" ] && [ ! -L "$MOD" ] || exit 0
+[ -f "$MOD/.aethersw_sticky" ] && [ ! -L "$MOD/.aethersw_sticky" ] || exit 0
+[ ! -e "$MOD/disable" ] && [ ! -L "$MOD/disable" ] || exit 0
 exec /system/bin/sh "$STAGE/bin/oneos_root.sh" sticky-boot >> "$STATE/boot.log" 2>&1
 STICKY_SERVICE
             own "$MOD/module.prop.new" 0644 && own "$MOD/service.sh.new" 0755 &&
@@ -2153,12 +2188,10 @@ STICKY_SERVICE
 
 do_sticky_boot() {
     [ $# = 0 ] || usage "sticky-boot"
-    [ -f "$STAGE/sticky/enabled" ] && [ ! -L "$STAGE/sticky/enabled" ] || {
+    MOD="$ADB/modules/aethersw_sticky"
+    STICKY_DIR="$STAGE/sticky"
+    sticky_state_enabled || {
         say "@@OK sticky boot disabled"
-        return 0
-    }
-    [ ! -e "$ADB/modules/aethersw_sticky/disable" ] || {
-        say "@@OK sticky boot module disabled"
         return 0
     }
     read_marker || refuse "Sticky Mode has no prepared system"
@@ -2181,7 +2214,8 @@ do_sticky_boot() {
     [ -n "$gms" ] || gms=0; [ -n "$heat" ] || heat=1; [ -n "$secims" ] || secims=0
     [ -n "$edmstub" ] || edmstub=0; [ -n "$verbose" ] || verbose=0; [ -n "$fulllogs" ] || fulllogs=1
     [ -n "$sharefiles" ] || sharefiles=0
-    sid=$(printf '%08x%08x' "$(date +%s)" "$")
+    sid=$(printf '%08x%08x' "$(date +%s)" "$$") || die "could not create a Sticky session id"
+    [ ${#sid} -eq 16 ] || die "Sticky session id has the wrong length"
     do_launch session "$M_CODE" "$sid" "$gms" "$heat" "$secims" "$edmstub" "$verbose" "$fulllogs" "$sharefiles" 1 0
 }
 

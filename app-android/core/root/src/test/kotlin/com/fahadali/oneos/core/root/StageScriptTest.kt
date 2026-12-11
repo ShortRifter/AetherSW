@@ -275,6 +275,78 @@ class StageScriptTest {
         refused(s.finish(), "was not received")
     }
 
+    @Test
+    fun stickyModeInstallsManagedBootModuleAndCanBeDisabled() = eachShell { fr ->
+        val s = Stager(fr)
+        s.prepare()
+
+        val module = File(fr.root, "data/adb/modules/aethersw_sticky")
+        val state = File(fr.stage, "sticky")
+        val enabled = File(state, "enabled")
+        val service = File(module, "service.sh")
+
+        s.ok(fr.run(RootScript.Verb.STICKY, "on"))
+        assertEquals("enabled", enabled.readText().trim())
+        assertTrue(File(module, "module.prop").readText().contains("id=aethersw_sticky"))
+        assertTrue(service.canExecute())
+        assertTrue(service.readText().contains("sys.boot_completed"))
+        assertTrue(service.readText().contains("sticky-boot"))
+
+        val on = fr.run(RootScript.Verb.STICKY, "status")
+        s.ok(on)
+        assertEquals(listOf("sticky on"), on.reply.results)
+
+        s.ok(fr.run(RootScript.Verb.STICKY, "off"))
+        assertFalse(enabled.exists())
+        assertTrue(File(module, "disable").isFile)
+
+        val off = fr.run(RootScript.Verb.STICKY, "status")
+        s.ok(off)
+        assertEquals(listOf("sticky off"), off.reply.results)
+    }
+
+    @Test
+    fun stickyModeFailsClosedOnBrokenDisableSymlink() = eachShell { fr ->
+        val s = Stager(fr)
+        s.prepare()
+        s.ok(fr.run(RootScript.Verb.STICKY, "on"))
+
+        val module = File(fr.root, "data/adb/modules/aethersw_sticky")
+        val stateEnabled = File(fr.stage, "sticky/enabled")
+        val disable = File(module, "disable")
+        val victim = File(fr.root, "should-not-be-created")
+        java.nio.file.Files.createSymbolicLink(disable.toPath(), victim.toPath())
+
+        val status = fr.run(RootScript.Verb.STICKY, "status")
+        s.ok(status)
+        assertEquals(listOf("sticky off"), status.reply.results)
+
+        // Turning off refuses before deleting the state marker or following the link.
+        refused(fr.run(RootScript.Verb.STICKY, "off"), "disable flag is a link")
+        assertTrue(stateEnabled.isFile)
+        assertTrue(java.nio.file.Files.isSymbolicLink(disable.toPath()))
+        assertFalse(victim.exists())
+
+        // The delayed boot path performs the same final validation.
+        val boot = fr.sh("exec sh \"\$ONEOS_TEST_ROOT/data/local/tmp/oneos/bin/oneos_root.sh\" sticky-boot")
+        assertEquals("expected a clean no-op:\n$boot", 0, boot.exit)
+        assertTrue(boot.reply.results.contains("sticky boot disabled"))
+        assertFalse(victim.exists())
+    }
+
+    @Test
+    fun stickyBootCreatesAValidSessionIdWithoutPrintfErrors() = eachShell { fr ->
+        val s = Stager(fr)
+        s.prepare()
+        s.ok(fr.run(RootScript.Verb.STICKY, "on"))
+
+        // Run the installed root script's internal boot verb. In the fake root,
+        // launch deliberately stops at the final guard, after validating its ID.
+        val boot = fr.sh("exec sh \"\$ONEOS_TEST_ROOT/data/local/tmp/oneos/bin/oneos_root.sh\" sticky-boot")
+        refused(boot, "test root: every launch check passed")
+        assertFalse(boot.err.contains("expected numeric value"))
+    }
+
     private fun ok(r: FakeRoot.Run) {
         assertEquals("expected success:\n$r", 0, r.exit)
     }
