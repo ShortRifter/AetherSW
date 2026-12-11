@@ -24,7 +24,7 @@
     <string name="status_no_answer">OneOS has not answered yet. If nothing happens within a minute, hold Volume Up and Volume Down together for 3 seconds.</string>
     <string name="status_failed">Could not ask OneOS to return (%1$s). Hold Volume Up and Volume Down together for 3 seconds.</string>
 
-    <string name="ways_title">Other ways back</string>
+    <string name="ways_title">Hardware shortcut</string>
     <string name="way_tile_title">Quick Settings tile</string>
     <string name="way_tile_summary">Back to One UI from anywhere</string>
     <string name="add_tile">Add</string>
