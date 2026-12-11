@@ -2067,6 +2067,8 @@ do_sticky() {
             return 0 ;;
         on)
             read_marker || refuse "set up a system before enabling Sticky Mode"
+            was_active=0
+            if [ -f "$STICKY_DIR/enabled" ] && [ ! -L "$STICKY_DIR/enabled" ] && [ ! -e "$MOD/disable" ]; then was_active=1; fi
             idle_or_refuse sticky
             [ -d "$ADB" ] && [ ! -L "$ADB" ] && mine "$ADB" || refuse "the root manager's /data/adb folder is missing or not root-owned"
             [ ! -e "$ADB/modules" ] || [ -d "$ADB/modules" ] || refuse "the root manager's modules path is not a folder"
@@ -2105,7 +2107,7 @@ STATE=$STAGE/sticky
 MOD=/data/adb/modules/aethersw_sticky
 [ -f "$STATE/enabled" ] && [ ! -L "$STATE/enabled" ] || exit 0
 [ -f "$MOD/.aethersw_sticky" ] && [ ! -L "$MOD/.aethersw_sticky" ] || exit 0
-[ ! -e "$MOD/disable" ] || exit 0
+[ ! -e "$MOD/disable" ] && [ ! -L "$MOD/disable" ] || exit 0
 BOOT_ID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
 case "$BOOT_ID" in ????????-????-????-????-????????????) ;; *) exit 0 ;; esac
 PREVIOUS=$(cat "$STATE/attempted_boot_id" 2>/dev/null)
@@ -2139,6 +2141,7 @@ STICKY_SERVICE
             printf '%s\n' 'managed-by-aethersw' > "$MOD/.aethersw_sticky" && own "$MOD/.aethersw_sticky" 0644 ||
                 die "could not mark the Sticky boot module"
             rm -f "$MOD/disable"
+            if [ "$was_active" = 0 ]; then rm -f "$STICKY_DIR/attempted_boot_id" "$STICKY_DIR/home_boot_id"; fi
             printf '%s\n' 'enabled' > "$STICKY_DIR/enabled.tmp" && own "$STICKY_DIR/enabled.tmp" 0600 &&
                 mv -f "$STICKY_DIR/enabled.tmp" "$STICKY_DIR/enabled" || die "could not enable Sticky Mode"
             say "@@OK sticky on"
