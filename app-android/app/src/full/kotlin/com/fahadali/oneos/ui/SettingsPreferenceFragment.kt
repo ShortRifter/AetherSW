@@ -16,27 +16,25 @@ import dev.oneuiproject.oneui.R as OuiIcons
 
 /** SESL9 preference rows, the same settings component used by Twidget. */
 class SettingsPreferenceFragment : InsetPreferenceFragment() {
-    override fun onResume() { super.onResume(); onCreatePreferences(null, null) }
-
     // Remove OneOS data says while it runs and how it ended (0.4.43, UX audit: no feedback at all before).
     private var unsubscribe: (() -> Unit)? = null
     private var unsubscribeSticky: (() -> Unit)? = null
     private var lastRemove: RemoveJob.Phase? = null
+
     override fun onStart() {
         super.onStart()
         lastRemove = RemoveJob.state.phase
         unsubscribe = RemoveJob.observe { st ->
             if (!isAdded) return@observe
-            val ended = lastRemove == RemoveJob.Phase.REMOVING && (st.phase == RemoveJob.Phase.DONE || st.phase == RemoveJob.Phase.FAILED)
+            val ended = lastRemove == RemoveJob.Phase.REMOVING &&
+                (st.phase == RemoveJob.Phase.DONE || st.phase == RemoveJob.Phase.FAILED)
             lastRemove = st.phase
             onCreatePreferences(null, null)
             if (ended) st.message?.let { msg ->
-                AlertDialog.Builder(requireContext()).setTitle(R.string.remove_title).setMessage(msg).setPositiveButton(android.R.string.ok, null).show()
+                AlertDialog.Builder(requireContext()).setTitle(R.string.remove_title).setMessage(msg)
+                    .setPositiveButton(android.R.string.ok, null).show()
             }
         }
-    }
-    override fun onStart() {
-        super.onStart()
         unsubscribeSticky = StickyJob.observeBy({ Triple(it.busy, it.enabled, it.message) }) {
             if (isAdded) onCreatePreferences(null, null)
         }
@@ -54,6 +52,7 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
         unsubscribeSticky?.invoke(); unsubscribeSticky = null
         super.onStop()
     }
+
     override fun onCreatePreferences(state: Bundle?, rootKey: String?) {
         val ctx = preferenceManager.context
         preferenceScreen = preferenceManager.createPreferenceScreen(ctx)
