@@ -11,7 +11,8 @@ object GuestRuntime {
     data class Module(val id: String, val name: String, val description: String, val enabled: Boolean, val pending: Boolean, val framework: Boolean, val version: String = "", val author: String = "", val versionCode: Long = 0,
         val updateUrl: String = "", val capabilities: Set<String> = emptySet(), val removing: Boolean = false)
     data class State(val root: Boolean = false, val provider: String = "none", val active: Boolean = false,
-        val modules: List<Module> = emptyList(), val error: String? = null, val selected: String = "") {
+        val modules: List<Module> = emptyList(), val error: String? = null, val selected: String = "",
+        val returnKeysDisabled: Boolean = false) {
         val providerName get() = when(provider) { "vector" -> "Vector"; "lsposed" -> "LSPosed"; else -> "None" }
     }
     private val io = Executors.newSingleThreadExecutor()
@@ -46,9 +47,23 @@ object GuestRuntime {
                     p.getOrNull(10)?.let(::unhex).orEmpty(), p.getOrNull(11)?.split(',')?.toSet() ?: emptySet(), p.getOrNull(12) == "1")
             }.getOrNull()
         }.associateBy { it.id }.values.sortedBy { it.name.lowercase() }
-        return State("root active" in lines, framework?.getOrNull(2) ?: "none", framework?.getOrNull(3) == "1", modules, selected = framework?.getOrNull(1) ?: "")
+        val returnKeysDisabled = shell("[ -f /data/system/oneos_settings/disable_return_keys ] && echo disabled || echo enabled").trim() == "disabled"
+        return State("root active" in lines, framework?.getOrNull(2) ?: "none", framework?.getOrNull(3) == "1", modules, selected = framework?.getOrNull(1) ?: "", returnKeysDisabled = returnKeysDisabled)
     }
     fun refresh(ctx: Context, done: (State) -> Unit) = work({ read(ctx.applicationContext) }, done)
+
+    /** Persist the Back-to-One-UI hardware chord choice in the guest's /data tree. */
+    fun setReturnKeysDisabled(ctx: Context, disabled: Boolean, done: (State) -> Unit) = work({
+        val app = ctx.applicationContext
+        val path = "/data/system/oneos_settings/disable_return_keys"
+        val command = if (disabled) {
+            "mkdir -p /data/system/oneos_settings && [ ! -L /data/system/oneos_settings ] && [ ! -L $path ] && touch $path && chmod 0600 $path"
+        } else {
+            "[ ! -L /data/system/oneos_settings ] && [ ! -L $path ] && rm -f $path"
+        }
+        shell(command)
+        read(app)
+    }, done)
     fun work(action: () -> State, done: (State) -> Unit) {
         io.execute { val result = runCatching(action).getOrElse { State(error = it.message ?: "Could not read guest root") }; main.post { done(result) } }
     }
