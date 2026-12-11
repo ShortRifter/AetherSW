@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Return/restart requests stay in private app data; the host session watcher
-         reads them. The integrated root manager also reads guest app metadata
-         and downloads module updates. -->
-    <!-- Root access management must enumerate installed guest apps, including apps with no launcher. -->
+    <!-- Headless guest companion: Settings discovers this preinstalled app through
+         EXTRA_SETTINGS. It has no launcher entry; the Activity is reached from the
+         device's Settings app. -->
+    <!-- The integrated root manager enumerates installed guest apps, including apps with no launcher. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.INTERNET" />
     <application
@@ -16,16 +16,25 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.OneOSGuest">
 
-        <!-- singleTop: the tile brings an open screen forward and asks there. -->
+        <!-- A Settings dashboard extension, not a standalone launcher app.
+             AOSP Settings only exposes EXTRA_SETTINGS activities from system apps. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop">
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+            android:launchMode="singleTop"
+            android:label="@string/settings_entry_title"
+            android:icon="@mipmap/ic_launcher">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
             </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.system" />
+            <meta-data
+                android:name="com.android.settings.summary"
+                android:resource="@string/settings_entry_summary" />
+            <!-- Explicitly retain the shortcut metadata for older installed guest builds. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
         <activity android:name=".ModuleWebActivity" android:exported="false" />
@@ -56,8 +65,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Quick Settings tile. Only SystemUI (BIND_QUICK_SETTINGS_TILE) binds it;
-             a tap opens the confirmation above. -->
+        <!-- Quick Settings return action; the app itself has no launcher icon. -->
         <service
             android:name=".ReturnTileService"
             android:exported="true"
