@@ -59,7 +59,7 @@ jobs:
         shell: bash
         run: |
           set +o pipefail
-          yes | sdkmanager --channel=3 "platforms;android-37" "platform-tools" "build-tools;37.0.0"
+          yes | sdkmanager --channel=3 "platforms;android-37.0" "platform-tools" "build-tools;37.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
