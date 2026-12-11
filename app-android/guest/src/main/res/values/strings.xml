@@ -3,6 +3,8 @@
      system: %1$s in title_in is the guest image's own name (GuestName). -->
 <resources>
     <string name="app_name">OneOS</string>
+    <string name="settings_entry_title">OneOS</string>
+    <string name="settings_entry_summary">Manage this system, root modules, sound effects and apps</string>
 
     <string name="title_in">You\'re in %1$s</string>
     <!-- No friendly name in the guest's own build.prop files. -->
