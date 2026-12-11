@@ -15,6 +15,7 @@ import com.fahadali.oneos.session.LogJob
 import com.fahadali.oneos.session.OldStagesJob
 import com.fahadali.oneos.session.RemoveJob
 import com.fahadali.oneos.session.SessionPrefs
+import com.fahadali.oneos.session.StickyJob
 import com.fahadali.oneos.session.StageCheck
 import dev.oneuiproject.oneui.R as OuiIcons
 
@@ -50,11 +51,13 @@ class AdvancedFragment : CardsFragment() {
         subs += OldStagesJob.observe { redraw() }
         subs += StageCheck.observe { redraw() }
         subs += RemoveJob.observe { redraw() }
+        subs += StickyJob.observeBy({ Triple(it.busy, it.enabled, it.message) }) { redraw() }
     }
 
     override fun onResume() {
         super.onResume()
         // Back from a screen below (a copy deleted, logs collected): read again.
+        StickyJob.refresh(requireContext())
         redraw()
     }
 
@@ -96,6 +99,10 @@ class AdvancedFragment : CardsFragment() {
         CardRows.toggle(sessions, getString(R.string.advanced_share_files_title), getString(R.string.advanced_share_files_summary), SessionPrefs.shareFiles(ctx)) { on ->
             SessionPrefs.setShareFiles(ctx, on)
         }
+        CardRows.toggle(sessions, getString(R.string.sticky_mode_title), getString(R.string.sticky_mode_summary), StickyJob.state.enabled) { on ->
+            StickyJob.set(ctx, on)
+        }
+        StickyJob.state.message?.let { Cards.row(sessions, getString(R.string.sticky_mode_title), it) }
         CardRows.toggle(sessions, getString(R.string.usage_count_title), getString(R.string.usage_count_summary), SessionPrefs.usageCount(ctx)) { on ->
             SessionPrefs.setUsageCount(ctx, on)
         }
