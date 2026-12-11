@@ -260,6 +260,10 @@ object SessionPrefs {
         p(ctx).edit().putBoolean("heat_cap", on).apply()
     }
 
+    /** Sticky boot (host Advanced settings): the root boot service repeats only boots whose guest reached Home. */
+    fun sticky(ctx: Context): Boolean = p(ctx).getBoolean("sticky_mode", false)
+    fun setSticky(ctx: Context, enabled: Boolean) { p(ctx).edit().putBoolean("sticky_mode", enabled).apply() }
+
     /**
      * The Home of the last finished check (HomeState.snapshot), shown
      * read-only on the next cold start while that start's check runs
