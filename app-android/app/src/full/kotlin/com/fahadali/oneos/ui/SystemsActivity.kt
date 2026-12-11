@@ -250,6 +250,9 @@ class SystemsFragment : Fragment() {
         carousel.translationY = dp(6).toFloat()
         carousel.itemAnimator = null
         newLook = com.fahadali.oneos.session.SessionPrefs.newLook(view.context)
+        val carouselBack = view.findViewById<View>(R.id.systems_carousel_back)
+        carouselBack.visibility = View.GONE
+        carouselBack.setOnClickListener { chooser?.collapse() }
         if (newLook) {
             // The systems turn on a cylinder; the front card is drawn last and a tap on a side card turns to it.
             carousel.setChildDrawingOrderCallback(CylinderCarousel.drawOrder(carousel, ring))
@@ -260,7 +263,10 @@ class SystemsFragment : Fragment() {
                 carousel.onFlingListener = it.fling
             }
             // A tap on the front card chooses it: it grows to fill the screen; untouched for 10 s it goes back.
-            val chosen = CylinderCarousel.Chooser(carousel, ring) { open -> putBackOnBack.isEnabled = open }
+            val chosen = CylinderCarousel.Chooser(carousel, ring) { open ->
+                putBackOnBack.isEnabled = open
+                carouselBack.visibility = if (open) View.VISIBLE else View.GONE
+            }
             chooser = chosen
             carousel.addOnItemTouchListener(CylinderCarousel.taps(carousel, ring, chosen, spin))
             requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, putBackOnBack)
