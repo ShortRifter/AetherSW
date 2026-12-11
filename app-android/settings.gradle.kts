@@ -38,7 +38,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "OneOS"
+rootProject.name = "AetherSW"
 
 include(":app")
 // OneOS inside the guest: "Back to One UI" (guest/build.gradle.kts).
