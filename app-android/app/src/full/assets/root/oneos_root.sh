@@ -2019,7 +2019,7 @@ do_recover() {
 sticky_module_remove() {
     MOD="$ADB/modules/aethersw_sticky"
     if [ -e "$MOD" ] || [ -L "$MOD" ]; then
-        [ -d "$MOD" ] && [ ! -L "$MOD" ] || return 1
+        [ -d "$MOD" ] && [ ! -L "$MOD" ] && mine "$MOD" || return 1
         [ -f "$MOD/.aethersw_sticky" ] && [ ! -L "$MOD/.aethersw_sticky" ] && mine "$MOD/.aethersw_sticky" || return 0
         for f in "$MOD"/* "$MOD"/.[!.]*; do
             [ -e "$f" ] || [ -L "$f" ] || continue
@@ -2048,6 +2048,7 @@ do_sticky() {
         status)
             active=0
             if [ -f "$STICKY_DIR/enabled" ] && [ ! -L "$STICKY_DIR/enabled" ] &&
+               [ -d "$MOD" ] && [ ! -L "$MOD" ] && mine "$MOD" &&
                [ -f "$MOD/.aethersw_sticky" ] && [ ! -L "$MOD/.aethersw_sticky" ] &&
                [ ! -e "$MOD/disable" ]; then active=1; fi
             [ "$active" = 1 ] && state=on || state=off
@@ -2059,7 +2060,7 @@ do_sticky() {
             if [ -d "$STICKY_DIR" ]; then
                 rm -f "$STICKY_DIR/enabled" "$STICKY_DIR/attempted_boot_id" "$STICKY_DIR/home_boot_id"
             fi
-            if [ -d "$MOD" ] && [ ! -L "$MOD" ] && [ -f "$MOD/.aethersw_sticky" ] && mine "$MOD/.aethersw_sticky"; then
+            if [ -d "$MOD" ] && [ ! -L "$MOD" ] && mine "$MOD" && [ -f "$MOD/.aethersw_sticky" ] && mine "$MOD/.aethersw_sticky"; then
                 [ ! -e "$MOD/disable" ] || [ ! -L "$MOD/disable" ] || refuse "Sticky Mode disable flag is a link"
                 : > "$MOD/disable" && own "$MOD/disable" 0644 || die "could not disable the Sticky boot service"
             fi
@@ -2076,8 +2077,9 @@ do_sticky() {
             if [ ! -d "$ADB/modules" ]; then
                 mkdir "$ADB/modules" && own "$ADB/modules" 0755 || die "could not create the root manager's modules folder"
             fi
+            [ -d "$ADB/modules" ] && [ ! -L "$ADB/modules" ] && mine "$ADB/modules" || refuse "the root manager's modules folder is not root-owned or is writable by others"
             if [ -e "$MOD" ] || [ -L "$MOD" ]; then
-                [ -d "$MOD" ] && [ ! -L "$MOD" ] || refuse "the Sticky module path is not a folder"
+                [ -d "$MOD" ] && [ ! -L "$MOD" ] && mine "$MOD" || refuse "the Sticky module path is not a safe root-owned folder"
                 [ -f "$MOD/.aethersw_sticky" ] && [ ! -L "$MOD/.aethersw_sticky" ] && mine "$MOD/.aethersw_sticky" ||
                     refuse "the Sticky module ID is already used by another root module"
                 for f in "$MOD/module.prop" "$MOD/service.sh" "$MOD/disable"; do
