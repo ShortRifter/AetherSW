@@ -1923,6 +1923,13 @@ do_launch() {
         grep -q -x "ONEOS_GUEST_EDM_STUB=$edmstub" "$STAGE/session.env.tmp" &&
         own "$STAGE/session.env.tmp" 0644 &&
         mv -f "$STAGE/session.env.tmp" "$STAGE/session.env" || die "could not write session.env for this launch"
+    # A launch while Sticky Mode is enabled becomes this boot's pending attempt.
+    # Home activation (oneos_switch.sh) changes it to success; no success means
+    # the boot module is disarmed on the following reboot.
+    if [ -f "$STAGE/sticky/enabled" ] && [ ! -L "$STAGE/sticky/enabled" ] && [ -d "$STAGE/sticky" ] && [ ! -L "$STAGE/sticky" ]; then
+        sticky_boot=$(boot_id)
+        [ -z "$sticky_boot" ] || { echo "$sticky_boot" > "$STAGE/sticky/attempted_boot_id.tmp" && own "$STAGE/sticky/attempted_boot_id.tmp" 0600 && mv -f "$STAGE/sticky/attempted_boot_id.tmp" "$STAGE/sticky/attempted_boot_id" && rm -f "$STAGE/sticky/home_boot_id"; } || die "could not record the Sticky boot attempt"
+    fi
     [ -z "$T" ] || refuse "test root: every launch check passed, nothing was started"
 
     mkdir_mine "$STAGE/session" || die "could not make $STAGE/session"
