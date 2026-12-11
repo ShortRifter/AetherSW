@@ -31,7 +31,7 @@ class MainActivity : AppCompatActivity() {
         for (id in listOf(R.id.checklist)) {
             findViewById<dev.oneuiproject.oneui.widget.CardItemView>(id).showTopDivider = false
         }
-        for (id in listOf(R.id.tile_card, R.id.report_card)) {
+        for (id in listOf(R.id.key_card, R.id.report_card)) {
             findViewById<dev.oneuiproject.oneui.widget.RoundedLinearLayout>(id).apply {
                 roundedCorners = androidx.appcompat.util.SeslRoundedCorner.ROUNDED_CORNER_ALL
                 val color = android.util.TypedValue()
