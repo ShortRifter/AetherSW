@@ -126,7 +126,7 @@ class MainActivity : AppCompatActivity() {
                 .setTitle(R.string.gm_disable_return_keys)
                 .setMessage(if (disabling) R.string.gm_return_keys_disable_message else R.string.gm_return_keys_enable_message)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(if (disabling) R.string.gm_disable else R.string.gm_enable) { _, _ ->
+                .setPositiveButton(if (disabling) R.string.gm_return_keys_disable_action else R.string.gm_return_keys_enable_action) { _, _ ->
                     GuestRuntime.setReturnKeysDisabled(this, disabling) { next ->
                         if (!isDestroyed) renderRuntime(next)
                     }
