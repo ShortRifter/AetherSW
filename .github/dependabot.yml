@@ -1,0 +1,17 @@
+version: 2
+
+updates:
+  - package-ecosystem: gradle
+    directory: /app-android
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 20
+    groups:
+      sesl9:
+        patterns:
+          - "sesl.androidx.*"
+          - "sesl.com.google.android.material:*"
+      one-ui:
+        patterns:
+          - "io.github.tribalfs:oneui-design"
+          - "io.github.oneuiproject:icons"
