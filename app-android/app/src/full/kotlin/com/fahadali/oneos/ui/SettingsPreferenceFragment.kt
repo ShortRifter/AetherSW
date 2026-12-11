@@ -11,6 +11,7 @@ import com.fahadali.oneos.session.RemoveJob
 import com.fahadali.oneos.R
 import com.fahadali.oneos.session.LogJob
 import com.fahadali.oneos.session.SessionPrefs
+import com.fahadali.oneos.session.StickyJob
 import dev.oneuiproject.oneui.R as OuiIcons
 
 /** SESL9 preference rows, the same settings component used by Twidget. */
@@ -19,6 +20,7 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
 
     // Remove OneOS data says while it runs and how it ended (0.4.43, UX audit: no feedback at all before).
     private var unsubscribe: (() -> Unit)? = null
+    private var unsubscribeSticky: (() -> Unit)? = null
     private var lastRemove: RemoveJob.Phase? = null
     override fun onStart() {
         super.onStart()
@@ -33,7 +35,25 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
             }
         }
     }
-    override fun onStop() { unsubscribe?.invoke(); unsubscribe = null; super.onStop() }
+    override fun onStart() {
+        super.onStart()
+        unsubscribeSticky = StickyJob.observeBy({ Triple(it.busy, it.enabled, it.message) }) {
+            if (isAdded) onCreatePreferences(null, null)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Root's state is authoritative: it survives clearing AetherSW's app storage.
+        StickyJob.refresh(requireContext())
+        onCreatePreferences(null, null)
+    }
+
+    override fun onStop() {
+        unsubscribe?.invoke(); unsubscribe = null
+        unsubscribeSticky?.invoke(); unsubscribeSticky = null
+        super.onStop()
+    }
     override fun onCreatePreferences(state: Bundle?, rootKey: String?) {
         val ctx = preferenceManager.context
         preferenceScreen = preferenceManager.createPreferenceScreen(ctx)
@@ -92,6 +112,24 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
         toggle(sessions, R.string.advanced_heat_cap_title, R.string.advanced_heat_cap_summary, SessionPrefs.heatCap(ctx)) { SessionPrefs.setHeatCap(ctx, it) }
         toggle(sessions, R.string.advanced_full_logs_title, R.string.advanced_full_logs_summary, SessionPrefs.fullLogs(ctx)) { SessionPrefs.setFullLogs(ctx, it) }
         toggle(sessions, R.string.advanced_share_files_title, R.string.advanced_share_files_summary, SessionPrefs.shareFiles(ctx)) { SessionPrefs.setShareFiles(ctx, it) }
+        val sticky = StickyJob.state
+        sessions.addDescribedPreference(SwitchPreferenceCompat(ctx).apply {
+            key = "setting_sticky_mode"
+            setTitle(R.string.sticky_mode_title)
+            summary = when {
+                sticky.busy -> getString(R.string.sticky_mode_applying)
+                sticky.message != null -> sticky.message
+                else -> getString(R.string.sticky_mode_summary)
+            }
+            isIconSpaceReserved = false
+            isPersistent = false
+            isChecked = sticky.enabled
+            isEnabled = !sticky.busy
+            setOnPreferenceChangeListener { _, next ->
+                StickyJob.set(ctx, next as Boolean)
+                false
+            }
+        })
         toggle(sessions, R.string.usage_count_title, R.string.usage_count_summary, SessionPrefs.usageCount(ctx)) { SessionPrefs.setUsageCount(ctx, it) }
         val experimental = category(R.string.settings_experimental)
         toggle(experimental, R.string.advanced_sec_ims_title, R.string.advanced_sec_ims_summary, SessionPrefs.secIms(ctx)) { SessionPrefs.setSecIms(ctx, it) }
@@ -191,6 +229,7 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
             "setting_${R.string.advanced_heat_cap_title}" to OuiIcons.drawable.ic_oui_battery_filled,
             "setting_${R.string.advanced_full_logs_title}" to OuiIcons.drawable.ic_oui_file_type_txt,
             "setting_${R.string.advanced_share_files_title}" to OuiIcons.drawable.ic_oui_share,
+            "setting_sticky_mode" to OuiIcons.drawable.ic_oui_restart,
             "setting_${R.string.usage_count_title}" to OuiIcons.drawable.ic_oui_report,
             "session_logs" to OuiIcons.drawable.ic_oui_file_type_zip,
             "guest_fingerprints" to OuiIcons.drawable.ic_oui_privacy,
