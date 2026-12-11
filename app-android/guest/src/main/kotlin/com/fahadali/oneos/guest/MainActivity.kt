@@ -13,7 +13,7 @@ import android.view.WindowInsets
 import android.widget.Button
 import android.widget.TextView
 
-/** Native guest landing page; all return entry points confirm before the handoff frame. */
+/** Guest Settings dashboard extension; the return action confirms before the handoff frame. */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var back: Button
@@ -231,12 +231,10 @@ class MainActivity : AppCompatActivity() {
             it.setOnDismissListener(null)
             it.dismiss()
         }
-        var answered = false
         val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.confirm_title)
             .setMessage(R.string.confirm_message)
             .setPositiveButton(R.string.confirm_return) { _, _ ->
-                answered = true
                 send(reason)
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -244,8 +242,6 @@ class MainActivity : AppCompatActivity() {
         dialog.setOnDismissListener {
             confirm = null
             confirmReason = null
-            // Cancel (button, back, outside): from the tile, back to where the user was.
-            if (reason in setOf(ReturnRequest.REASON_TILE, REASON_SHORTCUT) && !answered) finish()
         }
         confirm = dialog
         confirmReason = reason
